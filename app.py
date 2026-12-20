@@ -187,8 +187,4 @@ def send():
     conn.close()
 
     return jsonify({"ok": True, "reply": reply})
-
-
-if __name__ == "__main__":
-    init_db()
-    app.run(debug=True, host="0.0.0.0", port=5000)
+init_db()
