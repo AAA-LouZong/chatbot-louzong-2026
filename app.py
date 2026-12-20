@@ -50,7 +50,7 @@ def init_db():
     conn.commit()
     conn.close()
 
- def get_reply(user_id: int, user_message: str) -> str:
+def get_reply(user_id: int, user_message: str) -> str:
     api_key = os.environ.get("DEEPSEEK_API_KEY", "").strip()
     if not api_key:
         return "还没配置 API 密钥，无法思考。"
