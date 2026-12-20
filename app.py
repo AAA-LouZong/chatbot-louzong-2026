@@ -2,12 +2,24 @@ import os
 import sqlite3
 from flask import Flask, render_template, request, jsonify, session, redirect, url_for
 from werkzeug.security import generate_password_hash, check_password_hash
-
+from openai import OpenAI
 app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", "change-this-secret-key-in-production")
 
 DB_PATH = os.path.join(os.path.dirname(__file__), "chatbot.db")
+def load_env():
+    env_path = os.path.join(os.path.dirname(__file__), ".env")
+    if os.path.exists(env_path):
+        with open(env_path, "r", encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                k, v = line.split("=", 1)
+                v = v.strip().strip("'").strip('"')
+                os.environ.setdefault(k.strip(), v)
 
+load_env()
 
 def get_db():
     conn = sqlite3.connect(DB_PATH)
@@ -39,19 +51,28 @@ def init_db():
     conn.close()
 
 
-def get_reply(user_message: str) -> str:
-    msg = user_message.strip().lower()
-    if not msg:
-        return "请输入内容。"
-    if any(k in msg for k in ["你好", "hello", "hi", "嗨"]):
-        return "你好呀！今天想聊点什么？"
-    if "时间" in msg:
-        from datetime import datetime
-        return f"现在是 {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}"
-    if "帮助" in msg or "help" in msg:
-        return "你可以试试说：你好、现在几点、帮助。"
-    return f"你说的是：「{user_message}」。我先记下来啦～"
+ def get_reply(user_message: str) -> str:
+    api_key = os.environ.get("DEEPSEEK_API_KEY", "").strip()
+    if not api_key:
+        return "还没配置 API 密钥，无法思考。"
 
+    try:
+        client = OpenAI(
+            api_key=api_key,
+            base_url="https://api.deepseek.com",
+        )
+        resp = client.chat.completions.create(
+            model="deepseek-chat",
+            messages=[
+                {"role": "system", "content": "你是一个友善、幽默的中文聊天搭子，回答简洁自然。"},
+                {"role": "user", "content": user_message},
+            ],
+            temperature=0.8,
+            max_tokens=500,
+        )
+        return resp.choices[0].message.content.strip()
+    except Exception as e:
+        return f"思考出错了：{e}"
 
 @app.route("/")
 def index():
