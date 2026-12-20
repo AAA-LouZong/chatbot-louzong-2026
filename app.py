@@ -50,10 +50,26 @@ def init_db():
     conn.commit()
     conn.close()
 
-def get_reply(user_message: str) -> str:
+ def get_reply(user_id: int, user_message: str) -> str:
     api_key = os.environ.get("DEEPSEEK_API_KEY", "").strip()
     if not api_key:
         return "还没配置 API 密钥，无法思考。"
+
+    conn = get_db()
+    rows = conn.execute(
+        "SELECT role, content FROM messages WHERE user_id = ? ORDER BY id DESC LIMIT 20",
+        (user_id,),
+    ).fetchall()
+    conn.close()
+
+    history = list(reversed(rows))
+
+    messages = [
+        {"role": "system", "content": "你是一个友善、幽默的中文聊天搭子，回答简洁自然，并记住之前的对话内容。"}
+    ]
+    for r in history:
+        role = "user" if r["role"] == "user" else "assistant"
+        messages.append({"role": role, "content": r["content"]})
 
     try:
         client = OpenAI(
@@ -62,10 +78,7 @@ def get_reply(user_message: str) -> str:
         )
         resp = client.chat.completions.create(
             model="deepseek-chat",
-            messages=[
-                {"role": "system", "content": "你是一个友善、幽默的中文聊天搭子，回答简洁自然。"},
-                {"role": "user", "content": user_message},
-            ],
+            messages=messages,
             temperature=0.8,
             max_tokens=500,
         )
@@ -198,7 +211,7 @@ def send():
         "INSERT INTO messages (user_id, role, content) VALUES (?, 'user', ?)",
         (user_id, user_message),
     )
-    reply = get_reply(user_message)
+    reply = get_reply(user_id,user_message)
     conn.execute(
         "INSERT INTO messages (user_id, role, content) VALUES (?, 'bot', ?)",
         (user_id, reply),
