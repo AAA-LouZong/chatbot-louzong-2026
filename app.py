@@ -82,7 +82,7 @@ def get_reply(user_id: int, user_message: str, exclude_id: int) -> str:
             model="deepseek-chat",
             messages=messages,
             temperature=0.8,
-            max_tokens=500,
+            max_tokens=2000,
         )
         return resp.choices[0].message.content.strip()
     except Exception as e:
