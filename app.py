@@ -50,15 +50,15 @@ def init_db():
     conn.commit()
     conn.close()
 
-def get_reply(user_id: int, user_message: str) -> str:
+def get_reply(user_id: int, user_message: str, exclude_id: int) -> str:
     api_key = os.environ.get("DEEPSEEK_API_KEY", "").strip()
     if not api_key:
         return "还没配置 API 密钥，无法思考。"
 
     conn = get_db()
     rows = conn.execute(
-        "SELECT role, content FROM messages WHERE user_id = ? ORDER BY id DESC LIMIT 20",
-        (user_id,),
+        "SELECT role, content FROM messages WHERE user_id = ? AND id != ? ORDER BY id DESC LIMIT 20",
+        (user_id, exclude_id),
     ).fetchall()
     conn.close()
 
@@ -70,6 +70,8 @@ def get_reply(user_id: int, user_message: str) -> str:
     for r in history:
         role = "user" if r["role"] == "user" else "assistant"
         messages.append({"role": role, "content": r["content"]})
+
+    messages.append({"role": "user", "content": user_message})
 
     try:
         client = OpenAI(
@@ -193,7 +195,6 @@ def history():
         "messages": [dict(r) for r in rows],
     })
 
-
 @app.route("/api/send", methods=["POST"])
 def send():
     if "user_id" not in session:
@@ -207,11 +208,15 @@ def send():
     user_id = session["user_id"]
     conn = get_db()
 
-    conn.execute(
+    cur = conn.execute(
         "INSERT INTO messages (user_id, role, content) VALUES (?, 'user', ?)",
         (user_id, user_message),
     )
-    reply = get_reply(user_id,user_message)
+    last_id = cur.lastrowid
+    conn.commit()
+
+    reply = get_reply(user_id, user_message, last_id)
+
     conn.execute(
         "INSERT INTO messages (user_id, role, content) VALUES (?, 'bot', ?)",
         (user_id, reply),
